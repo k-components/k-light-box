@@ -65,6 +65,7 @@ module.exports = (Lightbox = (function () {
 
 			if (this.model.get('folder')) {
 				const $folder = this.model.root.at(`folders.${this.model.get('folder')}`);
+
 				$folder.subscribe(() => {
 					this.folder = $folder.get();
 				});
@@ -145,29 +146,32 @@ module.exports = (Lightbox = (function () {
 			}
 		}
 
-		showInFolder(next) {
+		moveToNextFolderItem(next, cb) {
 			if (this.folder && this.model.get('currentPointer')) {
-				const items = this.folder.items || [];
-				const index = items.findIndex((el) => el == this.model.get('currentPointer'));
-				let nextIndex;
+				const folderItems = this.folder.items || [];
+				const currentFolderItemIndex = folderItems.findIndex((el) => el == this.model.get('currentPointer'));
+				let nextFolderIndex;
 
-				if (index != -1) {
+				if (currentFolderItemIndex != -1) {
 					if (next) {
-						nextIndex = index < items.length - 1 ? index + 1 : 0;
+						nextFolderIndex = currentFolderItemIndex < folderItems.length - 1 ? currentFolderItemIndex + 1 : 0;
 					} else {
-						nextIndex = index > 0 ? index - 1 : items.length - 1;
+						nextFolderIndex = currentFolderItemIndex > 0 ? currentFolderItemIndex - 1 : folderItems.length - 1;
 					}
 
-					this.model.set('currentPointer', items[nextIndex]);
+					const filepointerId = folderItems[nextFolderIndex]
+					const $filepointer = this.model.root.at(`filepointers.${filepointerId}`);
+					this.model.set('currentPointer', filepointerId);
 					const $files = this.model.root.query('files2', { pointer: this.model.get('currentPointer'), $sort: { created: -1 } });
-					const filepointer = this.model.get('filepointer');
 
-					$files.subscribe(() => {
+					this.model.root.subscribe($files, $filepointer, () => {
 						const files = $files.get();
+						const filepointer = $filepointer.get();
 
-						if (files.length) {
+						if (files.length && filepointer) {
 							const file = files[0];
 							const type = this.isImage(file.contenttype) ? 'image' : (this.isVideo(file.contenttype) ? 'video' : '');
+							// console.log({ type, currentPointer: this.model.get('currentPointer'), nextIndex: nextFolderIndex, file, filepointer });
 
 							if (type) {
 								const src = `/file/browser/${filepointer.id}/${file.id}/${filepointer.name}` + (type == 'video' ? '#t=0.001' : '');
@@ -177,9 +181,27 @@ module.exports = (Lightbox = (function () {
 									src
 								});
 							}
+
+							cb(type);
 						}
 					});
 				}
+			}
+		}
+
+		showInFolder(next) {
+			let callbackLevel = 0;
+
+			if (this.folder && this.model.get('currentPointer')) {
+				this.moveToNextFolderItem(next, (type) => {
+					callbackLevel++;
+
+					if (!type && callbackLevel < 50) {
+						setTimeout(() => {
+							this.showInFolder(next);
+						});
+					}
+				});
 			}
 		}
 

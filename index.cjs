@@ -1,4 +1,5 @@
 const { cp } = require("node:fs");
+const util = require('sc-util');
 
 /*
  * decaffeinate suggestions:
@@ -24,6 +25,7 @@ module.exports = (Lightbox = (function () {
 			this.unbindButtons = this.unbindButtons.bind(this);
 			this.next = this.next.bind(this);
 			this.prev = this.prev.bind(this);
+			this.windowPopup = null;
 		}
 
 		static initClass() {
@@ -207,6 +209,7 @@ module.exports = (Lightbox = (function () {
 
 		cancel(e) {
 			if (e) { e.stopPropagation(); }
+			this.unbindButtons();
 			this.model.del('src');
 			this.emit('hide');
 		}
@@ -227,7 +230,9 @@ module.exports = (Lightbox = (function () {
 		}
 
 		bindButtons() {
-			window.addEventListener('keydown', this.keydown, true);
+			if (!this.windowPopup) {
+				this.windowPopup = util.pushWindowPopup({ onKeydown: this.keydown });
+			}
 
 			try {
 				document.getElementById('dl-button-right').addEventListener('click', this.next, true);
@@ -238,7 +243,10 @@ module.exports = (Lightbox = (function () {
 		}
 
 		unbindButtons() {
-			window.removeEventListener('keydown', this.keydown, true);
+			if (this.windowPopup) {
+				util.removeWindowPopup(this.windowPopup);
+				this.windowPopup = null;
+			}
 			try {
 				document.getElementById('dl-button-right').removeEventListener('click', this.next);
 				document.getElementById('dl-button-left').removeEventListener('click', this.prev);
